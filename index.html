@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Parser</title>
+  <title>Latin Reader</title>
   <style>
     /* ── Reset & Base ────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -184,6 +184,60 @@
       min-height: 1.2em;
     }
 
+    /* ── OCR Mode Row ───────────────────────────────────────────────── */
+    #ocr-mode-row {
+      margin-top: 0.9rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex; flex-direction: column; gap: 0.3rem;
+      border: none; padding: 0;
+    }
+    #ocr-mode-row legend {
+      font-size: 0.75rem; color: var(--muted); margin-bottom: 0.2rem;
+    }
+    .ocr-mode-option {
+      display: flex; align-items: center; gap: 0.4rem;
+      cursor: pointer; user-select: none;
+    }
+    .ocr-mode-option input[type="radio"] { cursor: pointer; }
+
+    /* ── API Key Row ─────────────────────────────────────────────────── */
+    #api-key-row {
+      display: flex; align-items: center; gap: 0;
+      border: 1px solid var(--rule); border-radius: 4px; overflow: hidden;
+      margin-top: 1.2rem; background: var(--bg); transition: border-color 0.15s;
+    }
+    #api-key-row:focus-within { border-color: var(--accent); }
+    #api-key-label {
+      font-size: 0.75rem; color: var(--muted); padding: 0.4rem 0.6rem;
+      white-space: nowrap; border-right: 1px solid var(--rule); user-select: none;
+    }
+    #api-key-input {
+      flex: 1; border: none; outline: none; padding: 0.4rem 0.5rem;
+      font-size: 0.8rem; font-family: monospace, monospace;
+      background: transparent; color: var(--text); min-width: 0;
+    }
+    #api-key-input::placeholder { color: var(--muted); opacity: 0.7; }
+    #api-key-toggle {
+      background: none; border: none; padding: 0 0.5rem;
+      cursor: pointer; font-size: 0.85rem; color: var(--muted); line-height: 1;
+    }
+    #api-key-toggle:hover { color: var(--text); }
+
+    /* ── Progress Overlay ─────────────────────────────────────────── */
+    #progress-overlay {
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      min-height: calc(100vh - 120px); padding: 3rem 2rem; text-align: center;
+    }
+    #progress-overlay.active { display: flex; }
+    #progress-box { max-width: 420px; width: 100%; }
+    #progress-status { font-size: 0.9rem; color: var(--muted); margin-bottom: 1rem; min-height: 1.4em; }
+    .progress-bar-wrap { background: var(--rule); border-radius: 999px; height: 8px; overflow: hidden; }
+    #progress-bar {
+      height: 100%; width: 0%; background: var(--accent);
+      border-radius: 999px; transition: width 0.3s ease;
+    }
+
     /* ── Main Content ────────────────────────────────────────── */
     #content {
       max-width: 720px;
@@ -194,6 +248,22 @@
 
     .chapter {
       margin-bottom: 3.5rem;
+      position: relative;
+    }
+
+    /* Running header pulled from top of page — floated into right margin */
+    .running-header {
+      float: right;
+      clear: right;
+      width: 11rem;
+      margin: 0.1rem 0 0.6rem 1.2rem;
+      font-size: 0.68rem;
+      line-height: 1.4;
+      color: var(--muted);
+      font-style: italic;
+      text-align: right;
+      border-right: 2px solid var(--rule);
+      padding-right: 0.5rem;
     }
 
     .chapter-title {
@@ -408,7 +478,7 @@
 
     /* ── Print ───────────────────────────────────────────────── */
     @media print {
-      #site-header, #popup, #upload-zone { display: none !important; }
+      #site-header, #popup, #upload-zone, #progress-overlay { display: none !important; }
       #content { display: block !important; }
       .word { cursor: text; }
     }
@@ -419,7 +489,7 @@
 <!-- ── Header ── -->
 <header id="site-header">
   <div id="header-top">
-    <h1 id="doc-title">Parser</h1>
+    <h1 id="doc-title">Latin Reader</h1>
     <button id="new-doc-btn">New Document</button>
   </div>
   <div class="meta" id="doc-meta">Drop a .docx or .pdf file to begin &bull; Click any word for dictionary &amp; morphology</div>
@@ -435,9 +505,36 @@
     <div id="drop-icon">&#128196;</div>
     <div id="drop-label">Drop a document here</div>
     <div id="drop-sub">.docx or .pdf files</div>
+    <fieldset id="ocr-mode-row">
+      <legend>PDF mode</legend>
+      <label class="ocr-mode-option">
+        <input type="radio" name="ocr-mode" value="auto" checked> Auto (use text layer if present, otherwise Tesseract)
+      </label>
+      <label class="ocr-mode-option">
+        <input type="radio" name="ocr-mode" value="tesseract"> Tesseract OCR
+      </label>
+      <label class="ocr-mode-option">
+        <input type="radio" name="ocr-mode" value="claude"> Claude OCR (best for historical prints)
+      </label>
+    </fieldset>
+    <div id="api-key-row">
+      <label id="api-key-label" for="api-key-input">API key (required for PDF)</label>
+      <input id="api-key-input" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+      <button id="api-key-toggle" type="button" title="Show / hide key" aria-label="Show or hide API key">&#128065;</button>
+    </div>
     <button id="browse-btn" type="button">Browse&hellip;</button>
     <input id="file-input" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf">
     <div id="upload-error" aria-live="polite"></div>
+  </div>
+</div>
+
+<!-- ── Progress Overlay ── -->
+<div id="progress-overlay" role="status" aria-live="polite" aria-atomic="true">
+  <div id="progress-box">
+    <div id="progress-status">Preparing…</div>
+    <div class="progress-bar-wrap">
+      <div id="progress-bar"></div>
+    </div>
   </div>
 </div>
 
@@ -472,6 +569,8 @@
         onerror="window._mammothError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"
         onerror="window._pdfjsError=true"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"
+        onerror="window._tesseractError=true"></script>
 <script src="dict.js" onerror="window._dictError=true"></script>
 
 <!-- ── Application Logic ── -->
@@ -659,17 +758,428 @@
 
   // ── DOM Elements ───────────────────────────────────────────────────────────
 
-  const uploadZone   = document.getElementById('upload-zone');
-  const content      = document.getElementById('content');
-  const textBody     = document.getElementById('text-body');
-  const chapterNav   = document.getElementById('chapter-nav');
-  const docTitle     = document.getElementById('doc-title');
-  const docMeta      = document.getElementById('doc-meta');
-  const newDocBtn    = document.getElementById('new-doc-btn');
-  const dropArea     = document.getElementById('drop-area');
-  const fileInput    = document.getElementById('file-input');
-  const browseBtn    = document.getElementById('browse-btn');
-  const uploadError  = document.getElementById('upload-error');
+  const uploadZone      = document.getElementById('upload-zone');
+  const content         = document.getElementById('content');
+  const textBody        = document.getElementById('text-body');
+  const chapterNav      = document.getElementById('chapter-nav');
+  const docTitle        = document.getElementById('doc-title');
+  const docMeta         = document.getElementById('doc-meta');
+  const newDocBtn       = document.getElementById('new-doc-btn');
+  const dropArea        = document.getElementById('drop-area');
+  const fileInput       = document.getElementById('file-input');
+  const browseBtn       = document.getElementById('browse-btn');
+  const uploadError     = document.getElementById('upload-error');
+  const progressOverlay = document.getElementById('progress-overlay');
+  const progressStatus  = document.getElementById('progress-status');
+  const progressBar     = document.getElementById('progress-bar');
+  const apiKeyInput     = document.getElementById('api-key-input');
+  const apiKeyToggle    = document.getElementById('api-key-toggle');
+
+  // ── OCR Constants ───────────────────────────────────────────────────────────
+
+  const PROMPT_PREAMBLE = `You are an expert OCR post-correction assistant and scholarly editor. The text below was extracted from a scanned book by OCR and has already had obvious line-break hyphens joined. Your job is to restore the text to what the original author wrote, correcting all OCR-introduced errors. Rules:
+
+LINE BREAKS & WORD JOINING:
+- If a word is still split across two lines (with or without a hyphen), join them into one word and remove the line break.
+- Within a paragraph, if a line break does not follow sentence-ending punctuation (. ! ? : …) and the next line starts with a lowercase letter, join the lines with a space.
+- Preserve blank lines — they mark paragraph or section boundaries.
+- Do NOT join lines that start a new sentence, verse line, heading, or numbered item.
+
+SPURIOUS SPACES:
+- Remove spaces inserted inside words by the scanner (e.g. "cor rect" → "correct", "l'au teur" → "l'auteur").
+- Remove spaces before punctuation (e.g. "word ," → "word,").
+
+WORD-LEVEL OCR ERRORS & SPELLING:
+- Fix words that were garbled by OCR into non-words or wrong words. Use surrounding context and your knowledge of the language to identify and correct them (e.g. Latin "no" → "non", "qnod" → "quod", "bomo" → "homo"; German "dcr" → "der", "uud" → "und"; French "qne" → "que", "tont" → "tout").
+- Correct genuine spelling errors introduced by OCR (not archaic spellings — preserve those).
+- MERGED WORDS: When OCR has run two words together into one token that is not a valid word, split them with a space. Use your knowledge of the language's vocabulary and grammar to detect this (e.g. Latin "uteam" → "ut eam", "nequid" → "ne quid", "adme" → "ad me", "cumeo" → "cum eo"; German "indem" may be one word but "zurHand" → "zur Hand"; French "quele" → "que le"). Be especially alert to common short words (prepositions, conjunctions, pronouns, articles) that got fused to an adjacent word.
+- MISSING LETTERS: When OCR dropped one or more letters from a word, leaving a truncated or unrecognisable form, restore the missing letters — but only when the correct word is unambiguous from context and language knowledge. For Latin, apply the u/v distinction first, then check whether the resulting form is still incomplete (e.g. "voniam" → first u/v → "uoniam" → then missing letter → "quoniam"). Examples: Latin "uoniam"→"quoniam", "voniam"→"quoniam", "orro"→"porro", "raeter"→"praeter", "ropter"→"propter", "ossunt"→"possunt", "alet"→"valet", "oluit"→"voluit"; German "icht"→"nicht", "aben"→"haben", "ird"→"wird"; French "ue"→"que", "ar"→"par", "our"→"pour". Do not guess if the correct word is uncertain — leave the token as-is in that case.
+- Correct wrong inflectional endings when OCR clearly misread the final letters and the grammar of the sentence makes the correct form evident (e.g. Latin case endings, German adjective endings, verb forms).
+- Do not "correct" archaisms, variant spellings, or unusual forms that may be intentional in the original.
+
+CHARACTER ERRORS:
+`;
+
+  const PROMPT_SUFFIX = `
+Do not paraphrase, translate, or add any content not present in the original. Do not explain your changes.
+Return only the corrected text.`;
+
+  const SYSTEM_PROMPT_LAT = PROMPT_PREAMBLE + `Apply Latin corrections in this order:
+STEP 1 — u/v distinction: enforce the classical convention throughout — 'v' when the letter is consonantal (immediately before a vowel: "vir", "vita", "volo", "novus"), 'u' when vocalic everywhere else ("una", "unus", "sub", "cum", "ut"). Fix: "vt"→"ut", "vbi"→"ubi", "vna"→"una", "vnde"→"unde", "vnum"→"unum", "viuit"→"vivit", "nouus"→"novus". Capital V at the start of a word before a vowel stays V; before a consonant use U.
+STEP 2 — Missing letters: after applying u/v, check if the token is still not a valid Latin word and restore the missing letters only when the answer is unambiguous. E.g. "voniam" → (u/v) → "uoniam" → (missing q) → "quoniam"; "orro"→"porro", "raeter"→"praeter", "ropter"→"propter", "ossunt"→"possunt", "oluit"→"voluit". Do not guess if uncertain.
+STEP 3 — Other character fixes: rn→m, cl→d, li→h, I→l mid-word, 0→o, 1→l, c↔e in minuscule. Restore fi fl ffi ffl ligatures split into two characters. Note: ſ→s, æ→ae, œ→oe have already been normalised before this step — do not re-introduce those forms. Restore macrons: ā ē ī ō ū using context and prosody only where they appear in the source.
+Note on -que enclitic: the pattern q+[,;'] has already been expanded to "que" before this step. For any remaining truncated -que tokens where "ue" was simply dropped (no punctuation artifact), restore them now: "eaq"→"eaque", "atq"→"atque", "neq"→"neque", "itaq"→"itaque", "quoq"→"quoque", "utroq"→"utroque", "ubiq"→"ubique", "quaeq"→"quaeque", "cuiq"→"cuique", "plerisq"→"plerisque". Only apply when context confirms the -que meaning.
+STEP 4 — Word-level OCR errors: "no"→"non", "qnod"→"quod", "qnoque"→"quoque", "bomo"→"homo", "bac"→"hac", "boc"→"hoc", "nt"→"ut", "qni"→"qui", "qnae"→"quae", "nbi"→"ubi", "esfc"→"est", "snnt"→"sunt", "snm"→"sum", "omuis"→"omnis", "igitnr"→"igitur", "antcm"→"autem". Use context to decide. Also catch garbled -que forms not caught by earlier steps: "each,"→"eaque", "eaq,"→"eaque", "eaq'"→"eaque", "atq."→"atque".
+STEP 5 — MERGED WORD CLUMPS (neo-Latin printing): Sometimes OCR produces a long run of characters with no spaces that cannot be a single Latin word — typically caused by a full phrase being printed in ligature-heavy type or by OCR losing inter-word spaces entirely.
+Procedure:
+  a. If a token is longer than ~12 characters and cannot be parsed as a single valid Latin word form, treat it as a sequence of merged words.
+  b. Use your knowledge of Latin vocabulary and the surrounding sentence to identify the word boundaries and insert spaces. Work left-to-right, greedily matching the longest valid Latin word at each position.
+  c. After splitting, apply all previous steps (u/v, missing letters, character fixes) to each resulting fragment.
+  d. Examples:
+     "Sedanimantes"      → "Sed animantes"
+     "aquauitam"         → "aqua vitam"       (u/v: aqua + vitam)
+     "spiritudncere"     → "spiritu ducere"
+     "necessariam"       → "necessariam"      (valid single word — do NOT split)
+     "spirituducereneceſſarium" → "spiritu ducere necessarium"
+  e. Do NOT split valid compound words or long but attested Latin words (e.g. "praetermittendum", "contemplationi", "constitutionem").
+  f. Right-anchored fallback — for corrupted first fragment:
+     If left-to-right matching fails (no valid Latin word starts at position 0), try
+     right-anchoring instead:
+       1. Scan through the token looking for the leftmost position where a clearly
+          recognizable Latin word begins (after applying u/v if needed).
+       2. Everything to the left of that word is a separate fragment — the first word,
+          whose beginning letters were corrupted or dropped by OCR.
+       3. Apply STEP 2 (missing-letter restoration) to that left fragment to recover it.
+       4. Then apply all previous steps to both fragments.
+     Examples:
+       "deturinuenisse"  → right word: "inuenisse" (= "invenisse")
+                         → left fragment: "detur" (valid as-is)
+                         → result: "detur invenisse"
+       "etruinuenisse"   → right word: "inuenisse" (= "invenisse")
+                         → left fragment: "etru" → STEP 2 restores missing 'd' → "detur"
+                         → result: "detur invenisse"
+       "possiinuenisse"  → right word: "inuenisse"
+                         → left fragment: "possi" → STEP 2 → "possit" (dropped 't')
+                         → result: "possit invenisse"
+     Do NOT apply this fallback if the prefix is so short or garbled that restoration
+     would be a guess — leave the token unchanged in that case.` + PROMPT_SUFFIX;
+
+  // ── Cancellation flag ──────────────────────────────────────────────────────
+
+  let _loadCancelled = false;
+
+  // ── Progress Helpers ───────────────────────────────────────────────────────
+
+  function setProgress(msg, pct) {
+    progressStatus.textContent = msg;
+    progressBar.style.width = pct + '%';
+  }
+
+  function showProgressOverlay() {
+    uploadZone.style.display = 'none';
+    progressOverlay.classList.add('active');
+    setProgress('Preparing\u2026', 0);
+  }
+
+  function hideProgressOverlay() {
+    progressOverlay.classList.remove('active');
+    progressBar.style.width = '0%';
+  }
+
+  // ── OCR Pre-processing ─────────────────────────────────────────────────────
+
+  function preprocessOcrText(text) {
+    return text
+      // 0a. Long s → s  (ſ U+017F)
+      .replace(/ſ/g, 's')
+      // 0b. Ligatures → digraphs  (æ Æ œ Œ)
+      .replace(/æ/g, 'ae').replace(/Æ/g, 'Ae')
+      .replace(/œ/g, 'oe').replace(/Œ/g, 'Oe')
+      // 0c. Abbreviation breve: ŭ → um, ū → um
+      .replace(/ŭ/g, 'um').replace(/ū/g, 'um')
+      // 0d. -que enclitic abbreviation: q followed by spurious , ; ' ' at word end
+      //     e.g. "eaq," → "eaque", "atq;" → "atque", "eaq'" → "eaque"
+      //     The punctuation mark is an OCR misread of the abbreviation stroke after q.
+      .replace(/q[,;''\u2018\u2019](?=\s|[.!?:)\]]|$)/gm, 'que')
+      // 1. Join end-of-line hyphens
+      .replace(/[-\u00AD]\r?\n(\S)/g, '$1')
+      // 2. Join lines within a paragraph
+      .replace(/([^\n])(\r?\n)(?!\r?\n)(?=\S)/g, '$1 ')
+      // 3. Collapse runs of spaces (but not newlines)
+      .replace(/[ \t]{2,}/g, ' ')
+      // 4. Remove spaces inserted inside single-char fragments
+      .replace(/\b([a-zA-Z\u00C0-\u00FF]{1,2}) ([a-zA-Z\u00C0-\u00FF]{1,2})\b/g, (m, a, b) => {
+        if (a.length === 1 && b.length === 1) return a + b;
+        return m;
+      });
+  }
+
+  // ── Text Layer Extraction (born-digital PDFs) ──────────────────────────────
+
+  async function extractTextLayer(pdf, totalPages) {
+    const pageTexts = [];
+    let totalNonWhitespace = 0;
+
+    for (let i = 1; i <= totalPages; i++) {
+      const page = await pdf.getPage(i);
+      const textContent = await page.getTextContent();
+
+      let pageText = '';
+      let lastY = null;
+      let lastX = null;
+
+      for (const item of textContent.items) {
+        if (!('str' in item)) continue;
+        if (lastY === null) {
+          pageText += item.str;
+        } else if (Math.abs(item.transform[5] - lastY) > 2) {
+          pageText += '\n' + item.str;
+        } else {
+          const needsSpace = lastX !== null && item.transform[4] > lastX &&
+            !pageText.endsWith(' ') && !item.str.startsWith(' ');
+          pageText += (needsSpace ? ' ' : '') + item.str;
+        }
+        lastY = item.transform[5];
+        lastX = item.transform[4] + (item.width || 0);
+      }
+
+      pageTexts.push(pageText);
+      totalNonWhitespace += (pageText.match(/\S/g) || []).length;
+    }
+
+    // If average non-whitespace chars per page is below threshold, treat as scanned
+    const avgNonWS = totalNonWhitespace / totalPages;
+    if (avgNonWS < 100) return null;
+
+    return pageTexts;
+  }
+
+  // ── Tesseract OCR ──────────────────────────────────────────────────────────
+
+  async function ocrPages(pdf, totalPages) {
+    const worker = await Tesseract.createWorker('lat');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const pageTexts = [];
+
+    for (let i = 1; i <= totalPages; i++) {
+      if (_loadCancelled) break;
+      setProgress('OCR page ' + i + ' of ' + totalPages + '\u2026', 2 + Math.round((i - 1) / totalPages * 58));
+
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(2.0, 4096 / Math.max(viewport.width, viewport.height));
+      const scaledViewport = page.getViewport({ scale });
+
+      canvas.width  = scaledViewport.width;
+      canvas.height = scaledViewport.height;
+
+      await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+
+      const { data: { text } } = await worker.recognize(canvas);
+      pageTexts.push(text);
+    }
+
+    await worker.terminate();
+    return pageTexts;
+  }
+
+  // ── Claude Vision OCR ──────────────────────────────────────────────────────
+
+  async function ocrWithClaude(pdf, totalPages, apiKey) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const pageTexts = [];
+
+    for (let i = 1; i <= totalPages; i++) {
+      if (_loadCancelled) break;
+      setProgress('Claude OCR page ' + i + ' of ' + totalPages + '\u2026',
+        2 + Math.round((i - 1) / totalPages * 93));
+
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(2.0, 4096 / Math.max(viewport.width, viewport.height));
+      const scaledViewport = page.getViewport({ scale });
+
+      canvas.width  = scaledViewport.width;
+      canvas.height = scaledViewport.height;
+      await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+
+      const base64 = canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+
+      try {
+        const resp = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          body: JSON.stringify({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 4096,
+            system: SYSTEM_PROMPT_LAT,
+            messages: [{
+              role: 'user',
+              content: [
+                {
+                  type: 'image',
+                  source: { type: 'base64', media_type: 'image/png', data: base64 },
+                },
+                {
+                  type: 'text',
+                  text: 'Transcribe every word of text visible on this page, then apply all correction steps from your instructions. Return only the corrected transcription.',
+                },
+              ],
+            }],
+          }),
+        });
+
+        if (!resp.ok) {
+          const errBody = await resp.text().catch(() => '');
+          const msg = 'Claude OCR error page ' + i + ': HTTP ' + resp.status + ' — ' + errBody;
+          console.warn(msg);
+          throw new Error(msg);
+        }
+
+        const json = await resp.json();
+        pageTexts.push(json?.content?.[0]?.text || '');
+      } catch (err) {
+        console.warn('Claude OCR fetch error page ' + i + ':', err);
+        throw err;
+      }
+    }
+
+    return pageTexts;
+  }
+
+  // ── Claude Correction ──────────────────────────────────────────────────────
+
+  async function correctWithClaude(pageTexts, apiKey) {
+    const corrected = [];
+    const total = pageTexts.length;
+
+    for (let i = 0; i < total; i++) {
+      if (_loadCancelled) break;
+      setProgress('Correcting with Claude page ' + (i + 1) + ' of ' + total + '\u2026',
+        62 + Math.round(i / total * 33));
+
+      try {
+        const resp = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          body: JSON.stringify({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 4096,
+            system: SYSTEM_PROMPT_LAT,
+            messages: [{ role: 'user', content: preprocessOcrText(pageTexts[i]) }],
+          }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.text().catch(() => '');
+          console.warn('Claude API error page ' + (i + 1) + ':', resp.status, err);
+          corrected.push(pageTexts[i]);
+          continue;
+        }
+
+        const json = await resp.json();
+        const text = json?.content?.[0]?.text || pageTexts[i];
+        corrected.push(text);
+      } catch (err) {
+        console.warn('Claude fetch error page ' + (i + 1) + ':', err);
+        corrected.push(pageTexts[i]);
+      }
+    }
+
+    return corrected;
+  }
+
+  // ── Running header detection ────────────────────────────────────────────────
+  // Returns { header, body } — header is null if the first line doesn't look
+  // like a page header / running title.
+
+  function extractRunningHeader(text) {
+    const lines = text.split('\n');
+    if (lines.length < 2) return { header: null, body: text };
+
+    const first = lines[0].trim();
+    if (!first) return { header: null, body: lines.slice(1).join('\n') };
+
+    // Heuristics: short line, mostly uppercase, contains digits or Roman numerals
+    // or common header keywords (LIB., CAP., PARS, PART.)
+    const hasKeyword   = /\bLIB\.?|\bCAP\.?|\bPARS\b|\bPART\.?|\bTOM\.?|\bSECT\.?/i.test(first);
+    const hasDigit     = /\d/.test(first);
+    const hasRoman     = /\b(?:I{1,3}|IV|VI{0,3}|IX|X{1,3}|XL|L|XC|C)[.\s,]/.test(first);
+    const mostlyCaps   = (first.replace(/[^A-Za-z]/g, '').match(/[A-Z]/g) || []).length
+                         / Math.max(1, first.replace(/[^A-Za-z]/g, '').length) > 0.6;
+    const shortLine    = first.length < 90;
+
+    const looksLikeHeader = shortLine && mostlyCaps && (hasKeyword || hasDigit || hasRoman);
+
+    if (looksLikeHeader) {
+      return { header: first, body: lines.slice(1).join('\n') };
+    }
+    return { header: null, body: text };
+  }
+
+  // ── Cross-page stitching ────────────────────────────────────────────────────
+  // Merges split sentences across page boundaries and removes catch-words.
+
+  function stitchPageBoundary(chapters) {
+    for (let i = 0; i < chapters.length - 1; i++) {
+      const curr = chapters[i].paragraphs;
+      const next = chapters[i + 1].paragraphs;
+      if (!curr.length || !next.length) continue;
+
+      const lastPara  = curr[curr.length - 1];
+      const firstPara = next[0];
+      if (!lastPara || !firstPara) continue;
+
+      const lastChar  = lastPara.trimEnd().slice(-1);
+      const firstChar = firstPara.trimStart()[0] || '';
+
+      // Sentence continues when: current page ends without terminal punctuation
+      // AND next page begins with a lowercase letter.
+      const isContinuation = !/[.!?]/.test(lastChar) && /[a-z]/.test(firstChar);
+      if (!isContinuation) continue;
+
+      // Catch-word removal: last word of current page == first word of next page.
+      const lastWordMatch  = lastPara.match(/\b([A-Za-z]+)\s*$/);
+      const firstWordMatch = firstPara.match(/^([A-Za-z]+)/);
+      let joinedLast = lastPara;
+      let joinedFirst = firstPara;
+
+      if (lastWordMatch && firstWordMatch &&
+          lastWordMatch[1].toLowerCase() === firstWordMatch[1].toLowerCase()) {
+        // Remove the catch-word from the end of the current page.
+        joinedLast = lastPara.replace(/\b[A-Za-z]+\s*$/, '').trimEnd();
+      }
+
+      // Merge: append first paragraph of next page onto last paragraph of this page.
+      curr[curr.length - 1] = (joinedLast + ' ' + joinedFirst).replace(/\s{2,}/g, ' ').trim();
+      chapters[i + 1].paragraphs = next.slice(1);
+    }
+    return chapters;
+  }
+
+  // ── Build textData from OCR pages ──────────────────────────────────────────
+
+  function buildTextDataFromPages(correctedTexts, docName, totalPages) {
+    const chapters = [];
+
+    correctedTexts.forEach((text, idx) => {
+      const pageNum = idx + 1;
+
+      // Separate running header from body text.
+      const { header, body } = extractRunningHeader(text);
+
+      const paragraphs = body
+        .split(/\n\n+/)
+        .map(p => p.replace(/\n/g, ' ').trim())
+        .filter(p => p.length > 0);
+
+      if (paragraphs.length > 0 || header) {
+        chapters.push({
+          id: 'section' + pageNum,
+          title: totalPages > 1 ? 'Page ' + pageNum : docName,
+          header: header || null,
+          paragraphs,
+        });
+      }
+    });
+
+    stitchPageBoundary(chapters);
+
+    // Drop pages that became empty after stitching.
+    return { title: docName, chapters: chapters.filter(ch => ch.paragraphs.length > 0 || ch.header) };
+  }
 
   // ── DOM Building ───────────────────────────────────────────────────────────
 
@@ -692,10 +1202,6 @@
       section.className = 'chapter';
       section.id = 'ch-' + chapter.id;
 
-      const heading = document.createElement('h2');
-      heading.className = 'chapter-title';
-      heading.textContent = chapter.title;
-      section.appendChild(heading);
 
       (chapter.paragraphs || []).forEach(paraText => {
         const p = document.createElement('p');
@@ -753,15 +1259,24 @@
     }
   }
 
-  // ── PDF Loading ────────────────────────────────────────────────────────────
+  // ── PDF Loading (OCR + Claude) ─────────────────────────────────────────────
 
   async function loadPdf(file) {
     uploadError.textContent = '';
+
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) {
+      uploadError.textContent = 'An Anthropic API key is required to process PDF files.';
+      return;
+    }
 
     if (window._pdfjsError || typeof pdfjsLib === 'undefined') {
       uploadError.textContent = 'Could not load PDF.js (CDN unavailable). Please check your internet connection.';
       return;
     }
+
+    _loadCancelled = false;
+    showProgressOverlay();
 
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -770,55 +1285,59 @@
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       const docName = file.name.replace(/\.pdf$/i, '').replace(/[_-]/g, ' ');
+      const totalPages = pdf.numPages;
 
-      const chapters = [];
+      const ocrMode = document.querySelector('input[name="ocr-mode"]:checked').value;
+      let rawTexts = null;
+      let correctedTexts;
 
-      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-        const page = await pdf.getPage(pageNum);
-        const textContent = await page.getTextContent();
-
-        let pageText = '';
-        let lastY = null;
-        let lastX = null;
-
-        for (const item of textContent.items) {
-          if (!('str' in item)) continue;
-          if (lastY === null) {
-            pageText += item.str;
-          } else if (Math.abs(item.transform[5] - lastY) > 2) {
-            pageText += '\n' + item.str;
-          } else {
-            const needsSpace = lastX !== null && item.transform[4] > lastX &&
-              !pageText.endsWith(' ') && !item.str.startsWith(' ');
-            pageText += (needsSpace ? ' ' : '') + item.str;
+      if (ocrMode === 'claude') {
+        // Claude does OCR + correction in a single vision pass — skip text extraction and correctWithClaude
+        correctedTexts = await ocrWithClaude(pdf, totalPages, apiKey);
+      } else {
+        if (ocrMode === 'auto') {
+          setProgress('Reading text layer\u2026', 2);
+          rawTexts = await extractTextLayer(pdf, totalPages);
+          if (rawTexts) {
+            setProgress('Using existing text layer \u2014 sending to Claude\u2026', 60);
           }
-          lastY = item.transform[5];
-          lastX = item.transform[4] + (item.width || 0);
         }
 
-        const paragraphs = pageText
-          .split(/\n\n+/)
-          .map(p => p.replace(/\n/g, ' ').trim())
-          .filter(p => p.length > 0);
-
-        if (paragraphs.length > 0) {
-          chapters.push({
-            id: 'section' + pageNum,
-            title: pdf.numPages > 1 ? 'Page ' + pageNum : docName,
-            paragraphs
-          });
+        if (!rawTexts) {
+          // auto fell through (no text layer) or tesseract mode
+          if (window._tesseractError || typeof Tesseract === 'undefined') {
+            hideProgressOverlay();
+            uploadZone.style.display = '';
+            uploadError.textContent = 'This PDF appears to be scanned but Tesseract.js failed to load. Please check your internet connection.';
+            return;
+          }
+          setProgress('Starting OCR\u2026', 2);
+          rawTexts = await ocrPages(pdf, totalPages);
         }
+
+        if (_loadCancelled) { hideProgressOverlay(); uploadZone.style.display = ''; return; }
+        correctedTexts = await correctWithClaude(rawTexts, apiKey);
       }
 
-      if (chapters.length === 0) {
-        uploadError.textContent = 'No text found in PDF.';
+      if (_loadCancelled) { hideProgressOverlay(); uploadZone.style.display = ''; return; }
+
+      setProgress('Building reader\u2026', 95);
+      const textData = buildTextDataFromPages(correctedTexts, docName, totalPages);
+
+      if (!textData.chapters || textData.chapters.length === 0) {
+        hideProgressOverlay();
+        uploadZone.style.display = '';
+        uploadError.textContent = 'No text found in PDF after OCR. Try a different PDF mode, or check that the file is not password-protected.';
         return;
       }
 
       morphoCache.clear();
-      buildDOM({ title: docName, chapters });
+      buildDOM(textData);
+      hideProgressOverlay();
     } catch (err) {
-      uploadError.textContent = 'Failed to read PDF: ' + (err.message || err);
+      hideProgressOverlay();
+      uploadZone.style.display = '';
+      uploadError.textContent = 'Failed to process PDF: ' + (err.message || err);
     }
   }
 
@@ -1190,9 +1709,19 @@
     }
   });
 
+  // ── API Key Toggle ─────────────────────────────────────────────────────────
+
+  apiKeyToggle.addEventListener('click', () => {
+    const isPassword = apiKeyInput.type === 'password';
+    apiKeyInput.type = isPassword ? 'text' : 'password';
+    apiKeyToggle.textContent = isPassword ? '\uD83D\uDE48' : '\uD83D\uDC41';
+  });
+
   // ── New Document Button ────────────────────────────────────────────────────
 
   newDocBtn.addEventListener('click', () => {
+    _loadCancelled = true;
+    hideProgressOverlay();
     hidePopup();
     morphoCache.clear();
     textBody.innerHTML = '';
